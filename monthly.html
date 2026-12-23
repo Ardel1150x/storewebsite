@@ -1,0 +1,83 @@
+<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>สรุปรายเดือน – ครัวข้าวหอม</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500&family=Sarabun:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"></head><body><div id="top"></div>
+<main class="wrap">
+<h1>🗓️ สรุปรายเดือน</h1><p class="sub">ทดลองสั่งอาหารได้ตามใจที่หน้า <a href="orders.html">สั่งซื้อ / รับของ</a> แล้วกลับมาดูสรุปของเดือนนี้ได้ทันที</p>
+<div class="card noprint" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+ <button class="btn green" id="pv">‹ เดือนก่อน</button><input type="month" id="mp" style="width:auto" aria-label="เลือกเดือน"><button class="btn green" id="nx">เดือนถัดไป ›</button>
+ <span class="grow"></span>
+ <button class="btn" id="csv" style="background:var(--pandan)">ดาวน์โหลด CSV</button><button class="btn ghost" style="color:var(--pandan)" id="prt">พิมพ์ / บันทึก PDF</button>
+ <button class="btn" id="demo" style="background:var(--tur);color:var(--ink)">สร้างข้อมูลตัวอย่างเดือนนี้</button>
+</div>
+<h2 id="mt" style="margin-top:0"></h2>
+<div class="card" id="sum" style="border-left:6px solid var(--tur)"></div>
+<div class="stats" id="st"></div>
+<div class="card"><h3>ยอดขายรายวัน</h3><div class="chart" id="ch" style="height:200px;gap:3px"></div></div>
+<div class="two"><div class="card"><h3>เมนูขายดีประจำเดือน</h3><div id="top8"></div></div>
+<div class="card"><h3>ทานที่ร้าน เทียบกับ รับกลับบ้าน</h3><div id="ty"></div></div></div>
+<div class="card scroll"><h3>สรุปรายวัน</h3><table><thead><tr><th>วันที่</th><th>ออเดอร์</th><th>ยอดขาย</th><th>ต้นทุนวัตถุดิบ (ประมาณ)</th><th>กำไรขั้นต้น</th></tr></thead><tbody id="tb"></tbody></table></div>
+</main>
+<footer>ครัวข้าวหอม – ข้อมูลเก็บในเบราว์เซอร์ของเครื่องนี้</footer><script src="app.js"></script><script>
+renderTop('monthly.html');
+const mk=d=>dayKey(d).slice(0,7);
+let cur=mk(new Date());
+const sum=a=>a.reduce((s,o)=>s+o.total,0);
+const costOf=o=>o.items.reduce((a,it)=>{const m=MENU.find(x=>x.id===it.id);if(!m)return a;const I=inv();return a+m.rec.reduce((s,[n,q])=>{const x=I.find(i=>i.name===n);return s+(x?x.cost*q*it.qty:0)},0)},0);
+const shift=(k,d)=>{const [y,m]=k.split('-').map(Number);return mk(new Date(y,m-1+d,1))};
+const thMonth=k=>{const [y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('th-TH',{month:'long',year:'numeric'})};
+function draw(){
+ $('#mp').value=cur;$('#mt').textContent='สรุปประจำเดือน '+thMonth(cur);
+ const [Y,M]=cur.split('-').map(Number),nd=new Date(Y,M,0).getDate();
+ const all=orders(),inM=all.filter(o=>mk(o.time)===cur),ok=inM.filter(o=>o.status!=='ยกเลิก'),canc=inM.length-ok.length;
+ const prev=all.filter(o=>mk(o.time)===shift(cur,-1)&&o.status!=='ยกเลิก');
+ const sales=sum(ok),cost=ok.reduce((a,o)=>a+costOf(o),0),profit=sales-cost;
+ const newMem=members().filter(m=>mk(m.joined)===cur).length;
+ const byMem=ok.filter(o=>o.member).length;
+ const daily=[...Array(nd)].map((_,i)=>{const d=cur+'-'+String(i+1).padStart(2,'0'),os=ok.filter(o=>dayKey(o.time)===d);return{d,n:os.length,s:sum(os),c:os.reduce((a,o)=>a+costOf(o),0)}});
+ const best=daily.reduce((a,b)=>b.s>a.s?b:a,daily[0]);
+ const cnt={},rev={};ok.forEach(o=>o.items.forEach(i=>{cnt[i.name]=(cnt[i.name]||0)+i.qty;rev[i.name]=(rev[i.name]||0)+i.qty*i.price}));
+ const tops=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,8);
+ const L=[];
+ if(!ok.length)L.push('เดือนนี้ยังไม่มียอดขาย ลองสั่งอาหารที่หน้า <a href="orders.html">สั่งซื้อ / รับของ</a> หรือกดปุ่ม "สร้างข้อมูลตัวอย่างเดือนนี้"');
+ else{
+  L.push('ยอดขายรวม <b>'+baht(sales)+'</b> จาก '+ok.length+' ออเดอร์ เฉลี่ย '+baht(sales/ok.length)+' ต่อออเดอร์');
+  if(prev.length){const p=sum(prev),d=sales-p,pc=Math.abs(Math.round(d/p*100));L.push('เทียบกับเดือนก่อน ('+baht(p)+') '+(d>0?'เพิ่มขึ้น '+pc+'%':d<0?'ลดลง '+pc+'%':'เท่ากัน'))}
+  else L.push('ไม่มีข้อมูลเดือนก่อนให้เปรียบเทียบ');
+  L.push('กำไรขั้นต้นโดยประมาณ <b>'+baht(profit)+'</b> ('+Math.round(profit/sales*100)+'% ของยอดขาย) หลังหักต้นทุนวัตถุดิบ '+baht(cost));
+  L.push('วันที่ขายดีที่สุดคือวันที่ <b>'+Number(best.d.slice(8))+'</b> ยอด '+baht(best.s)+' ('+best.n+' ออเดอร์)');
+  if(tops[0])L.push('เมนูขายดีที่สุดคือ <b>'+esc(tops[0][0])+'</b> ('+tops[0][1]+' จาน สร้างรายได้ '+baht(rev[tops[0][0]])+')');
+  if(canc)L.push('มีออเดอร์ที่ถูกยกเลิก '+canc+' ออเดอร์');
+ }
+ L.push('สมาชิกใหม่ในเดือนนี้ '+newMem+' คน และ '+(ok.length?Math.round(byMem/ok.length*100):0)+'% ของออเดอร์สั่งโดยสมาชิก');
+ $('#sum').innerHTML='<h3>สรุปภาพรวม</h3><ul style="padding-left:20px">'+L.map(t=>'<li>'+t+'</li>').join('')+'</ul>';
+ $('#st').innerHTML=[['ยอดขายรวม',baht(sales)],['จำนวนออเดอร์',ok.length],['ต้นทุนวัตถุดิบ (ประมาณ)',baht(cost)],['กำไรขั้นต้น',baht(profit)],['สมาชิกใหม่',newMem+' คน'],['ออเดอร์ที่ยกเลิก',canc]].map(s=>`<div class="stat"><small>${s[0]}</small><b>${s[1]}</b></div>`).join('');
+ const mx=Math.max(...daily.map(x=>x.s),1);
+ $('#ch').innerHTML=daily.map(x=>`<div title="วันที่ ${Number(x.d.slice(8))}: ${baht(x.s)}"><i style="height:${x.s/mx*85}%"></i><span>${Number(x.d.slice(8))}</span></div>`).join('');
+ const tm=tops.length?tops[0][1]:1;
+ $('#top8').innerHTML=tops.map(([n,c])=>`<div class="bar-h"><span style="width:40%">${esc(n)}</span><i style="width:${c/tm*36}%"></i><b>${c}</b></div>`).join('')||'<p class="sub">ยังไม่มียอดขาย</p>';
+ const ty=['ทานที่ร้าน','รับกลับบ้าน'].map(t=>{const os=ok.filter(o=>o.type===t);return[t,os.length,sum(os)]});
+ $('#ty').innerHTML=ty.map(([t,n,s])=>`<div class="mrow"><div class="grow"><b>${t}</b><small>${n} ออเดอร์ ${ok.length?Math.round(n/ok.length*100):0}%</small></div><b class="price">${baht(s)}</b></div>`).join('');
+ $('#tb').innerHTML=daily.filter(x=>x.n).map(x=>`<tr><td>${Number(x.d.slice(8))}/${M}/${Y+543}</td><td>${x.n}</td><td>${baht(x.s)}</td><td>${baht(x.c)}</td><td>${baht(x.s-x.c)}</td></tr>`).join('')+(ok.length?`<tr><th>รวม</th><th>${ok.length}</th><th>${baht(sales)}</th><th>${baht(cost)}</th><th>${baht(profit)}</th></tr>`:'<tr><td colspan="5">ยังไม่มียอดขายในเดือนนี้</td></tr>');
+}
+$('#pv').onclick=()=>{cur=shift(cur,-1);draw()};
+$('#nx').onclick=()=>{cur=shift(cur,1);draw()};
+$('#mp').onchange=e=>{if(e.target.value){cur=e.target.value;draw()}};
+$('#prt').onclick=()=>window.print();
+$('#csv').onclick=()=>{
+ const rows=[['เลขที่','เวลา','รูปแบบ','โต๊ะ/ผู้รับ','รายการ','ยอด','สถานะ','สมาชิก']].concat(orders().filter(o=>mk(o.time)===cur).map(o=>[o.no,o.time,o.type,o.note,o.items.map(i=>i.name+' x'+i.qty).join('; '),o.total,o.status,o.member||'']));
+ const t=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='sales-'+cur+'.csv';a.click();
+};
+$('#demo').onclick=()=>{
+ const [Y,M]=cur.split('-').map(Number),now=new Date();
+ if(new Date(Y,M-1,1)>now)return toast('เดือนอนาคตสร้างข้อมูลตัวอย่างไม่ได้','err');
+ if(!confirm('เพิ่มออเดอร์ตัวอย่างลงในเดือนนี้ (ไม่กระทบสต็อก)?'))return;
+ const A=orders(),ph=members().map(m=>m.phone);let n=DB.get('seq',0);
+ const last=(Y===now.getFullYear()&&M-1===now.getMonth())?now.getDate():new Date(Y,M,0).getDate();
+ for(let d=1;d<=last;d++)for(let k=0;k<2+Math.floor(Math.random()*5);k++){
+  const t=new Date(Y,M-1,d,10+Math.floor(Math.random()*10),Math.floor(Math.random()*60));
+  const items=[...MENU].sort(()=>Math.random()-.5).slice(0,1+Math.floor(Math.random()*3)).map(m=>({id:m.id,name:m.name,price:m.price,qty:1+Math.floor(Math.random()*3)}));
+  n++;A.push({no:n,items,total:items.reduce((a,i)=>a+i.price*i.qty,0),type:Math.random()<.55?'ทานที่ร้าน':'รับกลับบ้าน',note:'ตัวอย่าง',member:ph.length&&Math.random()<.4?ph[Math.floor(Math.random()*ph.length)]:null,status:Math.random()<.06?'ยกเลิก':'รับแล้ว',time:t.toISOString()});
+ }
+ DB.set('orders',A);DB.set('seq',n);toast('สร้างข้อมูลตัวอย่างแล้ว');draw();
+};
+draw();
+</script></body></html>
